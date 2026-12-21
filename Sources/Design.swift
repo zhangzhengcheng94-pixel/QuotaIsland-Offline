@@ -33,16 +33,22 @@ enum Format {
     return f
   }()
   static func reset(_ b: Limit, relative: Bool, now: Date) -> String {
-    guard let d = b.reset else { return "重置未知" }
-    if d <= now { return "待更新" }
+    guard let d = b.reset else { return tr("重置未知", "Unknown") }
+    if d <= now { return tr("待更新", "Pending") }
     if !relative {
       return Calendar.current.isDate(d, inSameDayAs: now)
-        ? "今天 " + stamp.string(from: d) : day.string(from: d)
+        ? tr("今天 ", "Today ") + stamp.string(from: d) : day.string(from: d)
     }
+    let seconds = Int(ceil(d.timeIntervalSince(now)))
+    if seconds < 3600 { return String(format: "%02d:%02d", seconds / 60, seconds % 60) }
     let minutes = Int(ceil(d.timeIntervalSince(now) / 60))
-    if minutes >= 1440 { return "\(minutes/1440)天\((minutes%1440)/60)时\(minutes%60)分" }
-    if minutes >= 60 { return "\(minutes/60)时\(minutes%60)分" }
-    return "\(minutes)分后"
+    if minutes >= 1440 {
+      return tr(
+        "\(minutes/1440)天\((minutes%1440)/60)时\(minutes%60)分",
+        "\(minutes/1440)d \((minutes%1440)/60)h \(minutes%60)m")
+    }
+    if minutes >= 60 { return tr("\(minutes/60)时\(minutes%60)分", "\(minutes/60)h \(minutes%60)m") }
+    return tr("\(minutes)分后", "\(minutes)m")
   }
 }
 struct Spark: Shape {
@@ -155,9 +161,10 @@ struct Meter: View {
           }
         }.frame(height: 3.5)
       }.frame(width: 143, height: 32).help(
-        (used ? "已用 " : "剩余 ") + Limit.percent(v) + (text.isEmpty ? "" : " · 重置 " + text))
+        (used ? tr("已用 ", "Used ") : tr("剩余 ", "Left ")) + Limit.percent(v)
+          + (text.isEmpty ? "" : tr(" · 重置 ", " · Reset ") + text))
     } else {
-      Text(item?.expired == true ? "等待重置后更新" : empty)
+      Text(item?.expired == true ? tr("等待重置后更新", "Awaiting update") : empty)
         .font(.system(size: 11.5)).foregroundStyle(Color.muted)
         .frame(width: 143, height: 32, alignment: .leading)
     }

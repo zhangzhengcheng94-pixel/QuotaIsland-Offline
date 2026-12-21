@@ -12,7 +12,8 @@ struct MeterState {
   }
   var status: String {
     if !problem.isEmpty { return problem }
-    return reading?.note ?? (busy ? "正在读取本机记录…" : "暂无记录")
+    return reading?.note
+      ?? (busy ? tr("正在读取本机记录…", "Reading local data…") : tr("暂无记录", "No record"))
   }
 }
 @MainActor final class Monitor: ObservableObject {
@@ -59,15 +60,15 @@ struct MeterState {
   }
   func start() {
     refresh()
-    let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+    let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
       Task { @MainActor in self?.tick() }
     }
-    t.tolerance = 1
+    t.tolerance = 0.15
     RunLoop.main.add(t, forMode: .common)
     timer = t
   }
   func tick() {
-    checkGemini()
+    if Source.showGemini && Int(Date().timeIntervalSince1970) % 5 == 0 { checkGemini() }
     clock = Date()
     if clock >= nextCheck || clock < lastUpdate { refresh() }
   }
@@ -76,7 +77,11 @@ struct MeterState {
     guard active != geminiActive || states[.gemini] == nil else { return }
     geminiActive = active
     states[.gemini] = MeterState(
-      reading: Reading(info: active ? "Ultra" : "", note: active ? "指定账号 · 已隐藏身份信息" : "未匹配指定账号，已隐藏")
+      reading: Reading(
+        info: active ? "Ultra" : "",
+        note: active
+          ? tr("指定账号 · 已隐藏身份信息", "Selected profile · Identity hidden")
+          : tr("未匹配指定账号，已隐藏", "Profile mismatch · Hidden"))
     )
   }
   func refresh(manual: Bool = false) {
@@ -86,7 +91,7 @@ struct MeterState {
     for s in Source.allCases where s != .gemini {
       if !state(s).busy { request(s) }
     }
-    if manual { showNotice("正在检查本机记录") }
+    if manual { showNotice(tr("正在检查本机记录", "Checking local records")) }
   }
   private func request(_ s: Source) {
     if let r = manual[s] {
@@ -106,7 +111,10 @@ struct MeterState {
       } else if let r {
         states[s] = MeterState(reading: r)
       } else {
-        states[s] = MeterState(problem: s.isAG ? "暂无记录 · 点击手动填写" : "暂无本机额度记录")
+        states[s] = MeterState(
+          problem: s.isAG
+            ? tr("暂无记录 · 点击手动填写", "No data · Click to enter")
+            : tr("暂无本机额度记录", "No local quota data"))
       }
       clock = Date()
     }
@@ -124,11 +132,11 @@ struct MeterState {
     }
     if s == .gemini {
       checkGemini()
-      showNotice("只核对本机账号，不联网查询")
+      showNotice(tr("只核对本机账号，不联网查询", "Local profile check only"))
       return
     }
     request(s)
-    showNotice("只读取本机记录")
+    showNotice(tr("只读取本机记录", "Reading local records only"))
   }
   func update(_ source: Source, _ value: Reading?) {
     guard source.isAG || source == .claude else { return }
@@ -147,6 +155,6 @@ struct MeterState {
       } else {
         try SMAppService.mainApp.register()
       }
-    } catch { showNotice("请在系统设置的登录项中管理额度岛") }
+    } catch { showNotice(tr("请在系统设置的登录项中管理额度岛", "Use Login Items in System Settings")) }
   }
 }

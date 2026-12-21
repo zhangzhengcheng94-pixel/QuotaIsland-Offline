@@ -6,7 +6,10 @@ extension Controller {
     guard !names.isEmpty else { return }
     let alert = NSAlert()
     alert.messageText = (source.isAG ? "Antigravity · " : "") + source.label
-    alert.informativeText = "填剩余百分比，未知请留空。勾选后填写本地重置时间。\n保存会替换本行，退出后清除。"
+    alert.informativeText = tr(
+      "填剩余百分比，未知请留空。勾选后填写本地重置时间。\n保存会替换本行，退出后清除。",
+      "Enter remaining percentages. Leave unknown values blank. Check Reset to add local times. Saving replaces this row until quit."
+    )
     let count = names.count * 2
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 36 * count + 34))
     var fields = [NSTextField]()
@@ -16,21 +19,21 @@ extension Controller {
     for i in 0..<count {
       let name = names[i / 2]
       let minutes = i % 2 == 0 ? 300 : 10080
-      let title = name + (minutes == 300 ? " · 5 小时" : " · 每周")
+      let title = name + (minutes == 300 ? tr(" · 5 小时", " · 5 hours") : tr(" · 每周", " · Weekly"))
       let y = (count - 1 - i) * 36 + 4
       let label = NSTextField(labelWithString: title)
       label.frame = NSRect(x: 0, y: y, width: 144, height: 24)
       let field = NSTextField(frame: NSRect(x: 145, y: y, width: 68, height: 25))
       field.placeholderString = "— %"
-      field.setAccessibilityLabel(title + " 剩余百分比")
+      field.setAccessibilityLabel(title + tr(" 剩余百分比", " remaining %"))
       field.isAutomaticTextCompletionEnabled = false
-      let check = NSButton(checkboxWithTitle: "重置", target: nil, action: nil)
+      let check = NSButton(checkboxWithTitle: tr("重置", "Reset"), target: nil, action: nil)
       check.frame = NSRect(x: 218, y: y, width: 62, height: 25)
       let date = NSDatePicker(frame: NSRect(x: 282, y: y, width: 195, height: 26))
       date.datePickerStyle = .textFieldAndStepper
       date.datePickerElements = [.yearMonthDay, .hourMinute]
       date.dateValue = Date().addingTimeInterval(3600)
-      date.setAccessibilityLabel(title + " 重置时间")
+      date.setAccessibilityLabel(title + tr(" 重置时间", " reset time"))
       if old?.info == "手动",
         let limit = old?.pools.first(where: { $0.title == name })?.limits.first(where: {
           $0.minutes == minutes && !$0.expired
@@ -50,9 +53,9 @@ extension Controller {
     }
     defer { for d in dates { d.unbind(.enabled) } }
     alert.accessoryView = view
-    alert.addButton(withTitle: "仅本次显示")
-    alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
-    alert.addButton(withTitle: "清除手填")
+    alert.addButton(withTitle: tr("仅本次显示", "Save for session"))
+    alert.addButton(withTitle: tr("取消", "Cancel")).keyEquivalent = "\u{1b}"
+    alert.addButton(withTitle: tr("清除手填", "Clear entries"))
     alert.window.initialFirstResponder = fields.first
     NSApp.activate()
     while true {
@@ -67,7 +70,9 @@ extension Controller {
         return (fields[i].stringValue, checks[i].state == .on ? reset : nil)
       }
       guard let r = ManualEntry.parse(source, rows) else {
-        alert.informativeText = "请填 0–100 之间的剩余量。重置时间需要在未来的 5 小时或 7 天内。"
+        alert.informativeText = tr(
+          "请填 0–100 之间的剩余量。重置时间需要在未来的 5 小时或 7 天内。",
+          "Enter 0–100%. Reset must be within the next 5 hours or 7 days.")
         continue
       }
       monitor.update(source, r)

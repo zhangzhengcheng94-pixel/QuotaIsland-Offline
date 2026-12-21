@@ -18,18 +18,25 @@ struct ServiceLine: View {
     let name = (ag ? "Antigravity · " : "") + src.label
     var msg = name
     if let r = reading, r.hasLimits {
-      msg += "\n" + r.info + " · " + Format.day.string(from: r.time)
+      msg +=
+        "\n" + (r.info == "手动" ? tr("手动", "Manual") : r.info) + " · "
+        + Format.day.string(from: r.time)
       for pool in r.pools {
         for b in pool.limits where !b.expired {
           msg +=
-            "\n" + pool.title + (b.minutes == 300 ? " 5h" : " 7d") + " · 剩余 "
+            "\n" + pool.title + (b.minutes == 300 ? " 5h" : " 7d") + tr(" · 剩余 ", " · Left ")
             + Limit.percent(b.left)
-          msg += " · " + (b.reset.map { "重置 " + Format.day.string(from: $0) } ?? "重置未知")
+          msg +=
+            " · "
+            + (b.reset.map { tr("重置 ", "Reset ") + Format.day.string(from: $0) }
+              ?? tr("重置未知", "Unknown"))
         }
       }
     }
     if !state.status.isEmpty { msg += "\n" + state.status }
-    if ag || src == .claude { msg += "\n点击输入剩余百分比，仅本次运行有效" }
+    if ag || src == .claude {
+      msg += tr("\n点击输入剩余百分比，仅本次运行有效", "\nClick to enter remaining quota for this session")
+    }
     return msg
   }
   @ViewBuilder func columns(_ pool: Pool) -> some View {
@@ -38,20 +45,22 @@ struct ServiceLine: View {
     HStack(spacing: 18) {
       Meter(
         item: short, used: model.used, relative: model.relative, stale: state.stale,
-        now: model.clock, empty: src == .codex && long != nil ? "仅提供周额度" : "—")
+        now: model.clock, empty: src == .codex && long != nil ? tr("仅提供周额度", "Weekly only") : "—")
       Meter(
         item: long, used: model.used, relative: model.relative, stale: state.stale, now: model.clock
       )
     }
   }
   var detail: String {
-    if src == .gemini { return model.geminiActive ? "Ultra" : "未匹配" }
-    if state.busy { return "读取中…" }
+    if src == .gemini { return model.geminiActive ? "Ultra" : tr("未匹配", "Not matched") }
+    if state.busy { return tr("读取中…", "Checking…") }
     if state.stale && reading?.hasLimits == true {
-      return (reading?.info == "手动" ? "手填 · " : "上次 ") + stamp
+      return (reading?.info == "手动" ? tr("手填 · ", "Manual · ") : tr("上次 ", "Last ")) + stamp
     }
     if reading?.hasLimits != true { return reading?.info ?? "" }
-    return [reading?.info ?? "", stamp].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+    return [reading?.info == "手动" ? tr("手动", "Manual") : (reading?.info ?? ""), stamp].filter {
+      !$0.isEmpty
+    }.joined(separator: "  ·  ")
   }
   @ViewBuilder var fallback: some View {
     HStack(spacing: 5) {
@@ -91,7 +100,7 @@ struct ServiceLine: View {
         if reading != nil {
           HStack(spacing: 3) {
             Image(systemName: reading?.info == "手动" ? "pencil" : "clock")
-            Text(reading?.info == "手动" ? "手动" : "上次记录")
+            Text(reading?.info == "手动" ? tr("手动", "Manual") : tr("上次记录", "Previous"))
           }.font(.system(size: 10.5)).foregroundColor(
             reading?.info == "手动" ? .periwinkle : .amberLight)
         }
@@ -136,20 +145,24 @@ struct TitleRow: View {
           Button {
             model.used = flag
           } label: {
-            Text(flag ? "已用" : "剩余").font(.system(size: 12, weight: .medium))
-              .foregroundColor(model.used == flag ? .white : .dim)
-              .frame(width: 50, height: 24)
-              .background(Capsule().fill(Color.white.opacity(model.used == flag ? 0.14 : 0)))
-              .contentShape(Capsule())
+            Text(flag ? tr("已用", "Used") : tr("剩余", "Left")).font(
+              .system(size: 12, weight: .medium)
+            )
+            .foregroundColor(model.used == flag ? .white : .dim)
+            .frame(width: 50, height: 24)
+            .background(Capsule().fill(Color.white.opacity(model.used == flag ? 0.14 : 0)))
+            .contentShape(Capsule())
           }.buttonStyle(.plain)
         }
       }.padding(2).background(Capsule().fill(Color.white.opacity(0.06))).frame(
         width: 190, alignment: .leading)
-      ForEach(["5 小时", "每周"], id: \.self) { s in
+      ForEach([tr("5 小时", "5 hours"), tr("每周", "Weekly")], id: \.self) { s in
         HStack(alignment: .firstTextBaseline) {
           Text(s).font(.system(size: 13, weight: .medium)).foregroundColor(.white)
           Spacer()
-          Text(model.relative ? "距重置" : "重置时间").font(.system(size: 10.5)).foregroundColor(.muted)
+          Text(model.relative ? tr("距重置", "Time left") : tr("重置时间", "Reset")).font(
+            .system(size: 10.5)
+          ).foregroundColor(.muted)
         }.frame(width: 143)
       }
     }.frame(height: 44)

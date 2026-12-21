@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 dest="${1:-build}"
-app="$dest/QuotaIsland.app"
+app="$dest/QuotaIsland Offline.app"
 if [[ -e "$app" ]]; then
     echo "请选择空的构建目录" >&2
     exit 2

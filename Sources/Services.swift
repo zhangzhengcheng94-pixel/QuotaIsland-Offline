@@ -104,7 +104,8 @@ enum LocalCodex {
       limits.append(Limit(minutes: minutes, left: 100 - used, reset: reset))
     }
     guard !limits.isEmpty else { return nil }
-    return Reading(time: time, pools: [Pool(title: "Codex", limits: limits)], info: "本机记录")
+    return Reading(
+      time: time, pools: [Pool(title: "Codex", limits: limits)], info: tr("本机记录", "Local"))
   }
   static func newest(_ data: Data) -> Reading? {
     var best: Reading?
@@ -171,7 +172,11 @@ enum Readers {
     case .codex: return LocalCodex.fetch()
     case .gemini:
       let active = GeminiBinding.active
-      return Reading(info: active ? "Ultra" : "", note: active ? "指定账号 · 仅显示套餐" : "未匹配指定账号，已隐藏")
+      return Reading(
+        info: active ? "Ultra" : "",
+        note: active
+          ? tr("指定账号 · 仅显示套餐", "Selected profile · Plan only")
+          : tr("未匹配指定账号，已隐藏", "Profile mismatch · Hidden"))
     case .claude:
       if let d = Local.object(
         Local.support.appendingPathComponent("Claude/plan-usage-history.json")),
@@ -179,7 +184,9 @@ enum Readers {
       {
         return active
       }
-      return Reading(info: "暂无额度", note: "缺少近期百分比 · 点击手填")
+      return Reading(
+        info: tr("暂无额度", "No sample"),
+        note: tr("缺少近期百分比 · 点击手填", "No recent percentage · Click to enter"))
     default: return nil
     }
   }

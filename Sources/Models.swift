@@ -11,9 +11,9 @@ enum Source: String, CaseIterable, Codable {
     case .codex: return "Codex"
     case .gemini: return "Gemini"
     case .claude: return "Claude"
-    case .primary: return "主程序"
-    case .clone1: return "分身 1"
-    case .clone2: return "分身 2"
+    case .primary: return tr("主程序", "Main")
+    case .clone1: return tr("分身 1", "Clone 1")
+    case .clone2: return tr("分身 2", "Clone 2")
     }
   }
 
@@ -75,7 +75,8 @@ enum Parser {
     guard !limits.isEmpty, time.timeIntervalSinceNow < 90, time.timeIntervalSinceNow > -3600 else {
       return nil
     }
-    return Reading(time: time, pools: [Pool(title: "Claude", limits: limits)], info: "桌面记录")
+    return Reading(
+      time: time, pools: [Pool(title: "Claude", limits: limits)], info: tr("桌面记录", "Desktop"))
   }
 }
 
@@ -104,6 +105,18 @@ enum ManualEntry {
       if !limits.isEmpty { pools.append(Pool(title: name, limits: limits)) }
     }
     guard !pools.isEmpty else { return nil }
-    return Reading(time: now, pools: pools, info: "手动", note: "手动填写 · 退出后清除")
+    return Reading(
+      time: now, pools: pools, info: "手动",
+      note: tr("手动填写 · 退出后清除", "Manual entry · Cleared on quit"))
   }
 }
+
+enum UIStrings {
+  static var english: Bool {
+    if UserDefaults.standard.object(forKey: "englishUI") != nil {
+      return UserDefaults.standard.bool(forKey: "englishUI")
+    }
+    return !(Locale.preferredLanguages.first?.hasPrefix("zh") ?? false)
+  }
+}
+func tr(_ zh: String, _ en: String) -> String { UIStrings.english ? en : zh }

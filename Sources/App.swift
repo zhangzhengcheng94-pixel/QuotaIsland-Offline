@@ -34,7 +34,7 @@ private class ResponsiveHost: NSHostingView<AnyView> {
     panel = NotchPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
-    panel.title = "额度岛"
+    panel.title = tr("额度岛", "QuotaIsland Offline")
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hidesOnDeactivate = false
@@ -196,17 +196,20 @@ private class ResponsiveHost: NSHostingView<AnyView> {
       i.state = selected ? .on : .off
       menu.addItem(i)
     }
-    item("重新读取本机记录", 20)
-    item("收起时隐藏所有额度", 24, monitor.hide)
-    item("常驻额度摘要", 21, monitor.strip)
-    item("重置时间显示倒计时", 22, monitor.relative)
-    item("登录时启动", 23, SMAppService.mainApp.status == .enabled)
+    item(tr("重新读取本机记录", "Refresh local records"), 20)
+    item(tr("收起时隐藏所有额度", "Hide numbers when collapsed"), 24, monitor.hide)
+    item(tr("常驻额度摘要", "Show summary strip"), 21, monitor.strip)
+    item(tr("重置时间显示倒计时", "Show reset countdown"), 22, monitor.relative)
+    item(tr("登录时启动", "Launch at login"), 23, SMAppService.mainApp.status == .enabled)
     menu.addItem(.separator())
-    for n in [1, 2, 5, 10, 15] { item("每 \(n) 分钟检查本机", n, n == monitor.interval) }
+    for n in [1, 2, 5, 10, 15] {
+      item(tr("每 \(n) 分钟检查本机", "Check every \(n) min"), n, n == monitor.interval)
+    }
     menu.addItem(.separator())
-    item("隐私与数据来源", 27)
+    item(UIStrings.english ? "简体中文" : "English", 28)
+    item(tr("隐私与数据来源", "Privacy & data sources"), 27)
     menu.addItem(.separator())
-    item("退出额度岛", 99)
+    item(tr("退出额度岛", "Quit QuotaIsland Offline"), 99)
     menu.popUp(
       positioning: nil, at: NSPoint(x: panel.frame.maxX - 180, y: top - monitor.capHeight - 3),
       in: nil)
@@ -221,12 +224,19 @@ private class ResponsiveHost: NSHostingView<AnyView> {
     case 22: monitor.relative.toggle()
     case 23: monitor.login()
     case 24: monitor.hide.toggle()
+    case 28:
+      UserDefaults.standard.set(!UIStrings.english, forKey: "englishUI")
+      monitor.states[.gemini] = nil
+      monitor.refresh()
     case 27:
       let alert = NSAlert()
-      alert.messageText = "额度岛 · 仅限本机"
+      alert.messageText = tr("额度岛 · 仅限本机", "QuotaIsland Offline · Privacy")
       alert.informativeText =
-        "应用沙盒已禁止网络连接。不启动其他 AI，不读取密码、登录令牌或剪贴板。\n\nCodex 只提取本机用量事件。Claude 读取本机用量记录。反重力与 Claude 可手填剩余量和重置时间。摘要取各行有效窗口的最低剩余，铅笔表示手填。手动值在本次退出时清除。\n\n灰色数字或小钟代表旧记录。重新读取不会向服务商请求额度。"
-      alert.addButton(withTitle: "知道了")
+        tr(
+          "应用沙盒已禁止网络连接。不启动其他 AI，不读取密码、登录令牌或剪贴板。\n\nCodex 只提取本机用量事件。Claude 读取本机用量记录。反重力与 Claude 可手填剩余量和重置时间。摘要取各行有效窗口的最低剩余，铅笔表示手填。手动值在本次退出时清除。\n\n灰色数字或小钟代表旧记录。重新读取不会向服务商请求额度。",
+          "The macOS sandbox blocks network access. QuotaIsland reads local Codex events and Claude usage. You can enter Claude and Antigravity quotas manually.\n\nThe summary shows the lowest remaining percentage. A pencil marks manual entries, cleared on quit. A clock marks older records. Refresh checks local files only."
+        )
+      alert.addButton(withTitle: tr("知道了", "OK"))
       NSApp.activate()
       alert.runModal()
     case 99: NSApp.terminate(nil)

@@ -27,7 +27,8 @@ struct SmallBar: View {
       HStack(spacing: 4) {
         if model.strip {
           Circle().fill(model.busy ? Color.periwinkle : Color.mintLight).frame(width: 5, height: 5)
-          Text(model.used ? "已用" : "剩余").font(.system(size: 12, weight: .medium))
+          Text(model.used ? tr("已用", "Used") : tr("剩余", "Left")).font(
+            .system(size: 12, weight: .medium))
         } else {
           Mark(source: .codex, size: 15)
           Text(model.summary(.codex)).font(
@@ -50,7 +51,7 @@ struct SummaryBar: View {
         let v = model.state(s)
         HStack(spacing: 4) {
           if s.isAG {
-            Text(s == .primary ? "主" : s == .clone1 ? "分1" : "分2")
+            Text(s == .primary ? tr("主", "A") : s == .clone1 ? tr("分1", "1") : tr("分2", "2"))
               .font(.system(size: 10, weight: .medium)).foregroundColor(.periwinkle)
           } else {
             Mark(source: s, size: 14)
@@ -82,12 +83,12 @@ struct Overview: View {
     HStack(spacing: 5) {
       HStack(spacing: 8) {
         Circle().fill(model.busy ? Color.periwinkle : Color.mintLight).frame(width: 6, height: 6)
-        Text("额度岛  ·  离线").font(.system(size: 13, weight: .semibold))
+        Text(tr("额度岛  ·  离线", "QuotaIsland Offline")).font(.system(size: 13, weight: .semibold))
       }.padding(.leading, 4)
       Spacer(minLength: model.notch)
       icon(model.pinned ? "pin.fill" : "pin", model.pinned ? .mintLight : .dim) { model.toggle?() }
-        .help("固定或收起面板")
-      icon("ellipsis.circle") { model.menu?() }.help("显示选项和退出")
+        .help(tr("固定或收起面板", "Pin or collapse"))
+      icon("ellipsis.circle") { model.menu?() }.help(tr("显示选项和退出", "Options and quit"))
     }.frame(width: 520, height: model.capHeight)
   }
   var bottom: some View {
@@ -96,19 +97,22 @@ struct Overview: View {
         Text(model.notice).foregroundColor(.amberLight)
       } else {
         Image(systemName: "lock.fill").foregroundColor(.mintLight)
-        Text(model.busy ? "读取本机记录…" : "仅限本机")
+        Text(model.busy ? tr("读取本机记录…", "Checking…") : tr("仅限本机", "Offline"))
         Text("·").foregroundColor(.muted)
-        Button("下次检查 " + Format.seconds.string(from: model.nextCheck)) { model.menu?() }
-          .buttonStyle(.plain)
+        Button(tr("下次检查 ", "Next check ") + Format.seconds.string(from: model.nextCheck)) {
+          model.menu?()
+        }
+        .buttonStyle(.plain)
         if model.states.values.contains(where: { $0.stale }) {
-          Text("小钟表示旧记录").font(.system(size: 10.5)).foregroundColor(.amberLight)
+          Text(tr("小钟表示旧记录", "Clock = old sample")).font(.system(size: 10.5)).foregroundColor(
+            .amberLight)
         }
       }
       Spacer(minLength: 3)
       HoverButton(action: { model.refresh(manual: true) }) {
         HStack(spacing: 5) {
           Image(systemName: "arrow.clockwise").font(.system(size: 11.5, weight: .semibold))
-          Text("重读").font(.system(size: 12, weight: .medium))
+          Text(tr("重读", "Refresh")).font(.system(size: 12, weight: .medium))
         }.frame(width: 70, height: 28).foregroundColor(.white)
           .background(Capsule().fill(Color.white.opacity(0.095)))
       }
@@ -130,7 +134,9 @@ struct Overview: View {
         Mark(source: .primary, size: 20)
         Text("Antigravity").font(.system(size: 15, weight: .semibold))
         Spacer()
-        Text("点击各行填写剩余量与重置时间").font(.system(size: 11.5)).foregroundColor(.dim)
+        Text(tr("点击各行填写剩余量与重置时间", "Click a row to enter quota and reset time")).font(
+          .system(size: 11.5)
+        ).foregroundColor(.dim)
       }.padding(.horizontal, 20).frame(width: 552, height: 40)
         .background(
           LinearGradient(
