@@ -1,0 +1,14 @@
+.DS_Store
+build/
+*.app/
+*.zip
+*.dmg
+*.json
+*.jsonl
+*.log
+.env*
+*.pem
+*.p12
+*.mobileprovision
+.swiftpm/
+.build/

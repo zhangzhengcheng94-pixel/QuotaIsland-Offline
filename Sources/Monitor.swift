@@ -1,0 +1,152 @@
+import ServiceManagement
+import SwiftUI
+
+struct MeterState {
+  var reading: Reading?
+  var problem = ""
+  var busy = false
+  var stale: Bool {
+    if reading?.hasLimits != true { return false }
+    if !problem.isEmpty { return true }
+    return Date().timeIntervalSince(reading!.time) > 900
+  }
+  var status: String {
+    if !problem.isEmpty { return problem }
+    return reading?.note ?? (busy ? "正在读取本机记录…" : "暂无记录")
+  }
+}
+@MainActor final class Monitor: ObservableObject {
+  @Published var states = [Source: MeterState]()
+  @Published var clock = Date()
+  @Published var expanded = false
+  @Published var pinned = false
+  @Published var interval: Int {
+    didSet { UserDefaults.standard.set(interval, forKey: "interval") }
+  }
+  @Published var used: Bool { didSet { UserDefaults.standard.set(used, forKey: "used") } }
+  @Published var strip: Bool {
+    didSet {
+      UserDefaults.standard.set(strip, forKey: "strip")
+      resize?()
+    }
+  }
+  @Published var relative: Bool {
+    didSet { UserDefaults.standard.set(relative, forKey: "relative") }
+  }
+  @Published var notch: CGFloat = 185
+  @Published var capHeight: CGFloat = 32
+  @Published var notice = ""
+  @Published var geminiActive = false
+  @Published var hide: Bool { didSet { UserDefaults.standard.set(hide, forKey: "privateDisplay") } }
+  var resize: (() -> Void)?
+  var menu: (() -> Void)?
+  var toggle: (() -> Void)?
+  var edit: ((Source) -> Void)?
+  var lastUpdate = Date.distantPast
+  var nextCheck: Date { lastUpdate.addingTimeInterval(Double(interval * 60)) }
+  var timer: Timer?
+  private var manual = [Source: Reading]()
+  var busy: Bool { states.values.contains { $0.busy } }
+  func state(_ s: Source) -> MeterState { states[s] ?? MeterState() }
+  init() {
+    let pref = UserDefaults.standard
+    let n = pref.integer(forKey: "interval")
+    interval = [1, 2, 5, 10, 15].contains(n) ? n : 2
+    used = pref.bool(forKey: "used")
+    strip = pref.object(forKey: "strip") as? Bool ?? true
+    relative = pref.bool(forKey: "relative")
+    hide = pref.bool(forKey: "privateDisplay")
+  }
+  func start() {
+    refresh()
+    let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+      Task { @MainActor in self?.tick() }
+    }
+    t.tolerance = 1
+    RunLoop.main.add(t, forMode: .common)
+    timer = t
+  }
+  func tick() {
+    checkGemini()
+    clock = Date()
+    if clock >= nextCheck || clock < lastUpdate { refresh() }
+  }
+  func checkGemini() {
+    let active = GeminiBinding.active
+    guard active != geminiActive || states[.gemini] == nil else { return }
+    geminiActive = active
+    states[.gemini] = MeterState(
+      reading: Reading(info: active ? "Ultra" : "", note: active ? "指定账号 · 已隐藏身份信息" : "未匹配指定账号，已隐藏")
+    )
+  }
+  func refresh(manual: Bool = false) {
+    lastUpdate = Date()
+    clock = lastUpdate
+    checkGemini()
+    for s in Source.allCases where s != .gemini {
+      if !state(s).busy { request(s) }
+    }
+    if manual { showNotice("正在检查本机记录") }
+  }
+  private func request(_ s: Source) {
+    if let r = manual[s] {
+      states[s] = MeterState(reading: r)
+      return
+    }
+    if s == .gemini {
+      checkGemini()
+      return
+    }
+    if state(s).busy { return }
+    states[s, default: MeterState()].busy = true
+    Task {
+      let r = await Task.detached(priority: .utility) { Readers.read(s) }.value
+      if let updated = manual[s] {
+        states[s] = MeterState(reading: updated)
+      } else if let r {
+        states[s] = MeterState(reading: r)
+      } else {
+        states[s] = MeterState(problem: s.isAG ? "暂无记录 · 点击手动填写" : "暂无本机额度记录")
+      }
+      clock = Date()
+    }
+  }
+  func showNotice(_ text: String) {
+    notice = text
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+      if self?.notice == text { self?.notice = "" }
+    }
+  }
+  func activate(_ s: Source) {
+    if s.isAG || s == .claude {
+      edit?(s)
+      return
+    }
+    if s == .gemini {
+      checkGemini()
+      showNotice("只核对本机账号，不联网查询")
+      return
+    }
+    request(s)
+    showNotice("只读取本机记录")
+  }
+  func update(_ source: Source, _ value: Reading?) {
+    guard source.isAG || source == .claude else { return }
+    manual[source] = value
+    if let value {
+      states[source] = MeterState(reading: value)
+    } else {
+      states[source] = MeterState()
+      request(source)
+    }
+  }
+  func login() {
+    do {
+      if SMAppService.mainApp.status == .enabled {
+        try SMAppService.mainApp.unregister()
+      } else {
+        try SMAppService.mainApp.register()
+      }
+    } catch { showNotice("请在系统设置的登录项中管理额度岛") }
+  }
+}
