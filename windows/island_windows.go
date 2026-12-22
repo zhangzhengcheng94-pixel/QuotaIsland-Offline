@@ -39,20 +39,21 @@ type paint struct {
 }
 
 var (
-	user                                            = syscall.NewLazyDLL("user32.dll")
-	gdi                                             = syscall.NewLazyDLL("gdi32.dll")
-	kernel                                          = syscall.NewLazyDLL("kernel32.dll")
-	win, instance, dc, field, date, font            uintptr
-	area                                            rect
-	scale                                           = 96
-	open, pinned, zh, relative, used, busy, invalid bool
-	editing                                         = -1
-	rows                                            [8]pair
-	override                                        [8]pair
-	results                                         = make(chan [2]pair, 1)
-	records                                         = cache{}
-	next                                            time.Time
-	names                                           = [8]string{"Codex", "Claude", "Gemini", "Claude / GPT", "Gemini", "Claude / GPT", "Gemini", "Claude / GPT"}
+	user                                                  = syscall.NewLazyDLL("user32.dll")
+	gdi                                                   = syscall.NewLazyDLL("gdi32.dll")
+	kernel                                                = syscall.NewLazyDLL("kernel32.dll")
+	win, instance, dc, field, date, font                  uintptr
+	area                                                  rect
+	scale                                                 = 96
+	open, pinned, zh, relative, used, busy, invalid, more bool
+	editing                                               = -1
+	rows                                                  [rowCount]pair
+	override                                              [rowCount]pair
+	typed                                                 [rowCount][2]string
+	results                                               = make(chan [2]pair, 1)
+	records                                               = cache{}
+	next                                                  time.Time
+	names                                                 = [8]string{"Codex", "Claude", "Gemini", "Claude / GPT", "Gemini", "Claude / GPT", "Gemini", "Claude / GPT"}
 )
 
 const (
@@ -93,14 +94,14 @@ func tr(en, cn string) string {
 	return en
 }
 func value(i, j int) limit {
-	if override[i][j].Manual {
-		return override[i][j]
-	}
-	return rows[i][j]
+	return displayed(i, rows[i][j], override[i][j], time.Now())
 }
 func layout() {
 	u("SystemParametersInfoW", 48, 0, uintptr(unsafe.Pointer(&area)), 0)
 	w, h := 406, 42
+	if more {
+		w = 656
+	}
 	if open {
 		w, h = 550, 548
 	}
@@ -178,9 +179,17 @@ func summary(first, end int, now time.Time) string {
 	return prefix + percent(n)
 }
 func draw(now time.Time) {
-	fill(0, 0, 550, 548, ink)
+	fill(0, 0, 656, 548, ink)
 	if !open {
 		label(14, 10, 34, 13, mint, tr("QI", "岛"))
+		if more {
+			for k, tag := range moreTags {
+				x := 44 + k*76
+				label(x, 10, 22, 11, blue, tag)
+				label(x+21, 10, 55, 12, white, summary(extrasStart+k, extrasStart+k+1, now))
+			}
+			return
+		}
 		for k, tag := range []string{"CX", "CL", "A", "1", "2"} {
 			x := 47 + k*71
 			label(x, 10, 21, 11, blue, tag)
@@ -188,7 +197,13 @@ func draw(now time.Time) {
 		}
 		return
 	}
-	label(18, 11, 198, 16, white, tr("QuotaIsland Offline", "额度岛 · 离线"))
+	label(14, 11, 110, 15, white, tr("QuotaIsland", "额度岛 · 离线"))
+	page := tr("More AI  ›", "更多 AI  ›")
+	if more {
+		page = tr("‹  Main", "‹  主面板")
+	}
+	fill(128, 8, 85, 29, 0x1c302d)
+	label(139, 11, 72, 13, mint, page)
 	label(226, 11, 70, 13, blue, tr("中文", "English"))
 	label(301, 11, 80, 13, blue, tr("Refresh", "重读"))
 	label(392, 11, 68, 13, blue, tr("Pin", "固定"))
@@ -203,21 +218,43 @@ func draw(now time.Time) {
 		fill(10, 47, 155, 36, 0x1c202a)
 		label(18, 54, 150, 13, mint, tr("Used ⇄", "已用 ⇄"))
 	}
-	label(192, 54, 99, 14, white, tr("5 hours", "5 小时"))
-	label(365, 54, 82, 14, white, tr("Weekly", "每周"))
+	leftHeader, rightHeader := tr("5 hours", "5 小时"), tr("Weekly", "每周")
+	if more {
+		leftHeader, rightHeader = tr("Quota A", "额度 A"), tr("Quota B", "额度 B")
+	}
+	label(192, 54, 99, 14, white, leftHeader)
+	label(365, 54, 82, 14, white, rightHeader)
 	caption := tr("Reset ⇄", "重置 ⇄")
 	if relative {
 		caption = tr("Time left ⇄", "倒计时 ⇄")
 	}
 	label(455, 54, 92, 12, dim, caption)
-	for i, name := range names {
-		y := 86 + 47*i
+	for pos, name := range names {
+		i := indexForRow(more, pos)
+		if more {
+			name = moreNames[pos]
+			if pos == 7 {
+				name = tr("Qwen", "通义千问")
+			}
+		}
+		y := 86 + 47*pos
 		if i%2 == 0 && i >= 2 {
 			fill(0, y, 550, 1, 0x343b47)
 		}
 		label(18, y+1, 172, 14, white, name)
 		desc := tr("No sample", "暂无记录")
-		if i >= 2 {
+		if more {
+			desc = tr("Manual · session only", "手填 · 退出后清除")
+			var latest time.Time
+			for _, v := range override[i] {
+				if v.At.After(latest) {
+					latest = v.At
+				}
+			}
+			if !latest.IsZero() {
+				desc = tr("Manual · ", "手填 · ") + latest.Local().Format("01/02 15:04")
+			}
+		} else if i >= 2 {
 			desc = []string{tr("Antigravity · Main", "反重力 · 主程序"), tr("Antigravity · Clone 1", "反重力 · 分身 1"), tr("Antigravity · Clone 2", "反重力 · 分身 2")}[(i-2)/2]
 		} else {
 			for _, l := range rows[i] {
@@ -279,7 +316,11 @@ func draw(now time.Time) {
 	}
 	fill(0, 464, 550, 84, 0x1c202a)
 	if editing < 0 {
-		label(18, 475, 515, 13, dim, tr("Click a Claude or Antigravity cell to edit.   * Manual    ~ Older than 15 min", "点击 Claude 或反重力的额度格填写。  * 手填    ~ 超过 15 分钟"))
+		tip := tr("Click Claude or Antigravity to edit.   * Manual    ~ Older than 15 min", "点击 Claude 或反重力的额度格填写。  * 手填    ~ 超过 15 分钟")
+		if more {
+			tip = tr("A and B are independent. Click a cell to enter 60% or 12/20 remaining.", "A、B 互相独立。点击额度格，填剩余百分比（60%）或剩余量/总量（12/20）。")
+		}
+		label(18, 475, 515, 13, dim, tip)
 		status := tr("Next local check  ", "下次本机检查  ") + next.Format("15:04:05")
 		if busy {
 			status = tr("Checking local files…", "正在检查本机文件…")
@@ -287,9 +328,12 @@ func draw(now time.Time) {
 		label(18, 506, 340, 13, mint, status)
 		label(385, 506, 155, 12, dim, tr("Offline  ·  Alt+F4 exits", "离线  ·  Alt+F4 退出"))
 	} else {
-		msg := tr("Remaining %       Optional local reset: YYYY-MM-DD HH:MM", "剩余 %             可选本地重置时间 YYYY-MM-DD HH:MM")
+		msg := tr("Left % or 12/20    Optional local reset  YYYY-MM-DD HH:MM", "剩余 % 或 12/20    可选本地重置时间 YYYY-MM-DD HH:MM")
 		if invalid {
 			msg = tr("Check 0–100% and a future reset within this window.", "请检查 0–100% 和本周期内的未来重置时间")
+		}
+		if more && invalid {
+			msg = tr("Use 0–100% or left/total and an optional future date.", "请填 0–100% 或剩余量/总量，可选未来重置时间。")
 		}
 		label(16, 468, 518, 12, amber, msg)
 		label(324, 503, 68, 14, mint, tr("Save", "保存"))
@@ -328,7 +372,10 @@ func editor(id int) {
 	l := override[id/2][id%2]
 	a, b := "", ""
 	if l.valid(time.Now()) {
-		a = strconv.FormatFloat(l.Left, 'f', -1, 64)
+		a = typed[id/2][id%2]
+		if a == "" {
+			a = strconv.FormatFloat(l.Left, 'f', -1, 64)
+		}
 		if !l.Reset.IsZero() {
 			b = l.Reset.Format("2006-01-02 15:04")
 		}
@@ -362,15 +409,21 @@ func click(x, y int) {
 		if y >= 493 && x >= 312 {
 			i, j := editing/2, editing%2
 			if x < 389 {
-				v, ok := manual(text(field), text(date), j, time.Now())
+				windowIndex := j
+				if i >= extrasStart {
+					windowIndex = -1
+				}
+				v, ok := manual(text(field), text(date), windowIndex, time.Now())
 				if !ok {
 					invalid = true
 					redraw()
 					return
 				}
 				override[i][j] = v
+				typed[i][j] = text(field)
 			} else if x < 463 {
 				override[i][j] = limit{}
+				typed[i][j] = ""
 			}
 			editor(-1)
 		}
@@ -387,6 +440,8 @@ func click(x, y int) {
 			pinned = !pinned
 		case x >= 293:
 			refresh()
+		case x >= 128 && x < 218:
+			more = !more
 		case x >= 218:
 			zh = !zh
 			for k, v := range fonts {
@@ -402,8 +457,11 @@ func click(x, y int) {
 		} else {
 			relative = !relative
 		}
-	case y >= 133 && y < 462 && x >= 185 && x < 535:
-		editor(2*((y-86)/47) + min((x-185)/173, 1))
+	case y >= 86 && y < 462 && x >= 185 && x < 535:
+		row := indexForRow(more, (y-86)/47)
+		if row != 0 {
+			editor(2*row + min((x-185)/173, 1))
+		}
 	}
 	redraw()
 }

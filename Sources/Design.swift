@@ -76,6 +76,11 @@ struct Mark: View {
   @ViewBuilder var body: some View {
     Group {
       switch source {
+      case .grok, .chatgpt, .copilot, .cursor, .perplexity, .deepseek, .kimi, .qwen:
+        Text(source.shortName).font(.system(size: size * 0.55, weight: .bold, design: .rounded))
+          .foregroundColor(.mintLight).frame(width: size, height: size)
+          .background(
+            RoundedRectangle(cornerRadius: size * 0.29).fill(Color.mintLight.opacity(0.13)))
       case .gemini:
         Spark().fill(
           LinearGradient(

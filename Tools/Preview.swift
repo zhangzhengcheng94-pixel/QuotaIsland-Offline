@@ -51,9 +51,27 @@ import SwiftUI
       host.cacheDisplay(in: host.bounds, to: rep)
       return rep.cgImage!
     }
+    for (i, s) in Source.extras.enumerated() {
+      let a = i == 0 ? "12/20" : String(14 + 8 * i)
+      let b = i % 3 == 1 ? "" : String(92 - 11 * i)
+      let r = ManualEntry.parse(
+        s, [(a, base.addingTimeInterval(Double((i + 1) * 1800))), (b, nil)], now: base)!
+      m.update(s, r)
+    }
     let bar = shot(false, 0)
     let frames = (0...4).map { shot(true, $0) }
     let dir = URL(fileURLWithPath: "docs")
+    m.more = true
+    let extra = shot(true, 0)
+    precondition(m.summary(.grok) == "✎60%")
+    m.hide = true
+    precondition(m.summary(.grok) == "•••")
+    m.hide = false
+    let extraFile = dir.appendingPathComponent(UIStrings.english ? "more-ai.png" : "more-ai-zh.png")
+    let png = CGImageDestinationCreateWithURL(extraFile as CFURL, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(png, extra, nil)
+    precondition(CGImageDestinationFinalize(png))
+    m.more = false
     let file = dir.appendingPathComponent(UIStrings.english ? "demo.gif" : "demo-zh.gif")
     let dest = CGImageDestinationCreateWithURL(
       file as CFURL, "com.compuserve.gif" as CFString, 23, nil)!

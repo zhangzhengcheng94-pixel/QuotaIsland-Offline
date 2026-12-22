@@ -20,6 +20,56 @@ type limit struct {
 }
 type pair [2]limit
 
+// The second page has independent A/B balances. It assumes no plan-specific duration.
+const extrasStart = 8
+const rowCount = 16
+
+var moreNames = [rowCount - extrasStart]string{"Grok", "ChatGPT", "GitHub Copilot", "Cursor", "Perplexity", "DeepSeek", "Kimi", "Qwen"}
+var moreTags = [rowCount - extrasStart]string{"GK", "GP", "CP", "CU", "PX", "DS", "KM", "QW"}
+
+func indexForRow(more bool, row int) int {
+	if more {
+		return extrasStart + row
+	}
+	return row
+}
+func displayed(row int, local, manual limit, now time.Time) limit {
+	if !manual.Manual {
+		return local
+	}
+	// Only an actual post-reset sample may supersede an expired override.
+	if row == 1 && !manual.valid(now) && !local.At.IsZero() && !local.At.Before(manual.Reset) {
+		return local
+	}
+	return manual
+}
+func percentage(value string) (float64, bool) {
+	text := strings.NewReplacer("％", "%", "／", "/", ",", ".").Replace(strings.TrimSpace(value))
+	if len(text) > 40 {
+		return 0, false
+	}
+	scalar := func(part string) (float64, bool) {
+		part = strings.TrimSpace(part)
+		for _, r := range part {
+			if (r < '0' || r > '9') && r != '.' {
+				return 0, false
+			}
+		}
+		n, err := strconv.ParseFloat(part, 64)
+		return n, err == nil && !math.IsInf(n, 0) && !math.IsNaN(n) && n >= 0
+	}
+	if a, b, has := strings.Cut(text, "/"); has {
+		left, lok := scalar(a)
+		total, tok := scalar(b)
+		if !lok || !tok || total <= 0 || left > total {
+			return 0, false
+		}
+		return left / total * 100, true
+	}
+	n, ok := scalar(strings.TrimSuffix(text, "%"))
+	return n, ok && n <= 100
+}
+
 var windows = [2]time.Duration{5 * time.Hour, 7 * 24 * time.Hour}
 
 func (l limit) valid(now time.Time) bool {
@@ -225,15 +275,16 @@ func (c cache) scan(root string, now time.Time) (best pair) {
 	return
 }
 func manual(value, reset string, i int, now time.Time) (limit, bool) {
-	n, e := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSpace(value), "%"), ",", "."), 64)
-	if e != nil || math.IsNaN(n) || n < 0 || n > 100 {
+	n, ok := percentage(value)
+	var e error
+	if !ok || i < -1 || i > 1 {
 		return limit{}, false
 	}
 	var d time.Time
 	if reset = strings.TrimSpace(reset); reset != "" {
 		const layout = "2006-01-02 15:04"
 		d, e = time.ParseInLocation(layout, reset, now.Location())
-		if e != nil || d.Format(layout) != reset || !d.After(now) || d.Sub(now) > windows[i]+time.Minute {
+		if e != nil || d.Format(layout) != reset || !d.After(now) || (i >= 0 && d.Sub(now) > windows[i]+time.Minute) {
 			return limit{}, false
 		}
 	}

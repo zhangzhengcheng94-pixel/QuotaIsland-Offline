@@ -2,12 +2,13 @@ import SwiftUI
 
 extension Monitor {
   var fullHeight: CGFloat {
-    capHeight + 44 + (Source.showGemini ? 174 : 116) + 40 + 3 * 84 + 50
+    if more { return capHeight + 44 + 1 + 8 * 51 + 50 }
+    return capHeight + 44 + (Source.showGemini ? 174 : 116) + 40 + 3 * 84 + 50
       + (Source.showGemini ? 6 : 5)
   }
   var dimensions: NSSize {
     if expanded { return NSSize(width: 552, height: fullHeight) }
-    if strip { return NSSize(width: 456, height: capHeight + 34) }
+    if strip { return NSSize(width: stripWidth, height: capHeight + 34) }
     return NSSize(width: notch + 112, height: capHeight)
   }
   func summary(_ s: Source) -> String {
@@ -47,7 +48,7 @@ struct SummaryBar: View {
   @EnvironmentObject var model: Monitor
   var body: some View {
     HStack(spacing: 0) {
-      ForEach(Source.visible, id: \.self) { s in
+      ForEach(model.more ? Source.extras : Source.visible, id: \.self) { s in
         let v = model.state(s)
         HStack(spacing: 4) {
           if s.isAG {
@@ -65,9 +66,9 @@ struct SummaryBar: View {
           )
           .foregroundColor(
             model.hide || v.stale ? .dim : v.reading?.tightest.map { Color.meter($0.left) } ?? .dim)
-        }.lineLimit(1).minimumScaleFactor(0.76).frame(width: 73)
+        }.lineLimit(1).minimumScaleFactor(0.76).frame(width: model.more ? 80 : 73).help(s.label)
       }
-    }.frame(width: 456, height: 34).background(Color.black)
+    }.frame(width: model.stripWidth, height: 34).background(Color.black)
   }
 }
 struct Overview: View {
@@ -109,6 +110,13 @@ struct Overview: View {
         }
       }
       Spacer(minLength: 3)
+      HoverButton(action: { model.more.toggle() }) {
+        HStack(spacing: 4) {
+          Image(systemName: model.more ? "chevron.left" : "square.grid.2x2")
+          Text(model.more ? tr("主面板", "Main") : tr("更多 AI", "More AI"))
+        }.frame(width: 82, height: 28).foregroundColor(.mintLight)
+          .background(Capsule().fill(Color.mintLight.opacity(0.1)))
+      }.help(tr("切换 Grok 等八项离线记录", "Switch to eight offline trackers including Grok"))
       HoverButton(action: { model.refresh(manual: true) }) {
         HStack(spacing: 5) {
           Image(systemName: "arrow.clockwise").font(.system(size: 11.5, weight: .semibold))
@@ -123,31 +131,38 @@ struct Overview: View {
       top
       TitleRow()
       rule
-      ServiceLine(src: .codex)
-      rule
-      if Source.showGemini {
-        ServiceLine(src: .gemini)
+      if model.more {
+        ForEach(Source.extras, id: \.self) { s in
+          ServiceLine(src: s)
+          rule
+        }
+      } else {
+        ServiceLine(src: .codex)
+        rule
+        if Source.showGemini {
+          ServiceLine(src: .gemini)
+          rule
+        }
+        ServiceLine(src: .claude)
+        HStack(spacing: 8) {
+          Mark(source: .primary, size: 20)
+          Text("Antigravity").font(.system(size: 15, weight: .semibold))
+          Spacer()
+          Text(tr("点击各行填写剩余量与重置时间", "Click a row to enter quota and reset time")).font(
+            .system(size: 11.5)
+          ).foregroundColor(.dim)
+        }.padding(.horizontal, 20).frame(width: 552, height: 40)
+          .background(
+            LinearGradient(
+              colors: [Color.periwinkle.opacity(0.125), Color.periwinkle.opacity(0.035)],
+              startPoint: .leading, endPoint: .trailing))
+        ServiceLine(src: .primary)
+        rule
+        ServiceLine(src: .clone1)
+        rule
+        ServiceLine(src: .clone2)
         rule
       }
-      ServiceLine(src: .claude)
-      HStack(spacing: 8) {
-        Mark(source: .primary, size: 20)
-        Text("Antigravity").font(.system(size: 15, weight: .semibold))
-        Spacer()
-        Text(tr("点击各行填写剩余量与重置时间", "Click a row to enter quota and reset time")).font(
-          .system(size: 11.5)
-        ).foregroundColor(.dim)
-      }.padding(.horizontal, 20).frame(width: 552, height: 40)
-        .background(
-          LinearGradient(
-            colors: [Color.periwinkle.opacity(0.125), Color.periwinkle.opacity(0.035)],
-            startPoint: .leading, endPoint: .trailing))
-      ServiceLine(src: .primary)
-      rule
-      ServiceLine(src: .clone1)
-      rule
-      ServiceLine(src: .clone2)
-      rule
       bottom
     }.frame(width: 552, height: model.fullHeight)
       .background(

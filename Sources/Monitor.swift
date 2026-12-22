@@ -21,6 +21,8 @@ struct MeterState {
   @Published var clock = Date()
   @Published var expanded = false
   @Published var pinned = false
+  @Published var more = false { didSet { resize?() } }
+  var stripWidth: CGFloat { more ? 656 : 456 }
   @Published var interval: Int {
     didSet { UserDefaults.standard.set(interval, forKey: "interval") }
   }
@@ -88,18 +90,41 @@ struct MeterState {
     lastUpdate = Date()
     clock = lastUpdate
     checkGemini()
-    for s in Source.allCases where s != .gemini {
+    for s in Source.visible where s != .gemini {
       if !state(s).busy { request(s) }
     }
     if manual { showNotice(tr("正在检查本机记录", "Checking local records")) }
   }
   private func request(_ s: Source) {
+    // An expired Claude override must not indefinitely hide a future local sample.
+    if s == .claude, let r = manual[s], r.hasLimits, r.tightest == nil,
+      let last = r.pools.flatMap(\.limits).compactMap(\.reset).max()
+    {
+      if !state(s).busy {
+        states[s, default: MeterState()].busy = true
+        Task {
+          let sample = await Task.detached(priority: .utility) { Readers.read(s) }.value
+          guard manual[s]?.time == r.time else { return }
+          if let sample, sample.hasLimits, sample.time >= last {
+            manual[s] = nil
+            states[s] = MeterState(reading: sample)
+          } else {
+            states[s] = MeterState(reading: r)
+          }
+        }
+      }
+      return
+    }
     if let r = manual[s] {
       states[s] = MeterState(reading: r)
       return
     }
     if s == .gemini {
       checkGemini()
+      return
+    }
+    if s.extra {
+      states[s] = MeterState()
       return
     }
     if state(s).busy { return }
@@ -126,7 +151,7 @@ struct MeterState {
     }
   }
   func activate(_ s: Source) {
-    if s.isAG || s == .claude {
+    if s.editable {
       edit?(s)
       return
     }
@@ -139,7 +164,7 @@ struct MeterState {
     showNotice(tr("只读取本机记录", "Reading local records only"))
   }
   func update(_ source: Source, _ value: Reading?) {
-    guard source.isAG || source == .claude else { return }
+    guard source.editable else { return }
     manual[source] = value
     if let value {
       states[source] = MeterState(reading: value)

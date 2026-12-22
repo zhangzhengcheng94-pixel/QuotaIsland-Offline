@@ -3,11 +3,38 @@ import Foundation
 typealias Dict = [String: Any]
 enum Source: String, CaseIterable, Codable {
   case codex, gemini, claude, primary, clone1, clone2
+  case grok, chatgpt, copilot, cursor, perplexity, deepseek, kimi, qwen
+  static let extras: [Source] = [
+    .grok, .chatgpt, .copilot, .cursor, .perplexity, .deepseek, .kimi, .qwen,
+  ]
+  var extra: Bool { Self.extras.contains(self) }
+  var editable: Bool { isAG || self == .claude || extra }
+  var shortName: String {
+    switch self {
+    case .grok: return "GK"
+    case .chatgpt: return "GP"
+    case .copilot: return "CP"
+    case .cursor: return "CU"
+    case .perplexity: return "PX"
+    case .deepseek: return "DS"
+    case .kimi: return "KM"
+    case .qwen: return "QW"
+    default: return ""
+    }
+  }
   static let showGemini = Bundle.main.object(forInfoDictionaryKey: "PinnedGeminiSlot") != nil
-  static let visible = allCases.filter { $0 != .gemini || showGemini }
+  static let visible = allCases.filter { !$0.extra && ($0 != .gemini || showGemini) }
   var isAG: Bool { self == .primary || self == .clone1 || self == .clone2 }
   var label: String {
     switch self {
+    case .grok: return "Grok"
+    case .chatgpt: return "ChatGPT"
+    case .copilot: return "GitHub Copilot"
+    case .cursor: return "Cursor"
+    case .perplexity: return "Perplexity"
+    case .deepseek: return "DeepSeek"
+    case .kimi: return "Kimi"
+    case .qwen: return tr("通义千问", "Qwen")
     case .codex: return "Codex"
     case .gemini: return "Gemini"
     case .claude: return "Claude"
@@ -22,6 +49,7 @@ struct Limit: Codable {
   let minutes: Int
   let left: Double
   var reset: Date? = nil
+  var input: String? = nil
   var expired: Bool { reset.map { $0 <= Date() } ?? false }
   static func percent(_ n: Double) -> String {
     if n == 0 { return "0%" }
@@ -81,7 +109,32 @@ enum Parser {
 }
 
 enum ManualEntry {
+  // Negative keys identify independent slots, never an assumed provider period.
+  static func slots(_ source: Source) -> [Int] { source.extra ? [-1, -2] : [300, 10080] }
+  static func percentage(_ raw: String) -> Double? {
+    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: "％", with: "%").replacingOccurrences(of: "／", with: "/")
+      .replacingOccurrences(of: ",", with: ".")
+    guard text.count <= 40 else { return nil }
+    func scalar(_ v: String) -> Double? {
+      let s = v.trimmingCharacters(in: .whitespaces)
+      guard !s.isEmpty, s.allSatisfy({ "0123456789.".contains($0) }),
+        let n = Double(s), n.isFinite, n >= 0
+      else { return nil }
+      return n
+    }
+    let parts = text.components(separatedBy: "/")
+    if parts.count == 2, let left = scalar(parts[0]), let total = scalar(parts[1]), total > 0,
+      left <= total
+    {
+      return left / total * 100
+    }
+    if text.last == "%" { text.removeLast() }
+    guard let n = scalar(text), n <= 100 else { return nil }
+    return n
+  }
   static func names(_ source: Source) -> [String] {
+    if source.extra { return [source.rawValue] }
     if source.isAG { return ["Gemini", "Claude / GPT"] }
     return source == .claude ? ["Claude"] : []
   }
@@ -91,16 +144,17 @@ enum ManualEntry {
     var pools = [Pool]()
     for (i, name) in titles.enumerated() {
       var limits = [Limit]()
-      for (j, m) in [300, 10080].enumerated() {
+      for (j, m) in slots(source).enumerated() {
         let (raw, reset) = rows[i * 2 + j]
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty && reset == nil { continue }
-        if s.last == "%" || s.last == "％" { s.removeLast() }
-        guard let left = Double(s.replacingOccurrences(of: ",", with: ".")),
-          (0...100).contains(left)
-        else { return nil }
-        if let d = reset, d <= now || d.timeIntervalSince(now) > Double(m * 60) + 60 { return nil }
-        limits.append(Limit(minutes: m, left: left, reset: reset))
+        guard let left = percentage(s) else { return nil }
+        if let d = reset {
+          guard d > now, d.timeIntervalSince1970.isFinite,
+            source.extra || d.timeIntervalSince(now) <= Double(m * 60) + 60
+          else { return nil }
+        }
+        limits.append(Limit(minutes: m, left: left, reset: reset, input: s))
       }
       if !limits.isEmpty { pools.append(Pool(title: name, limits: limits)) }
     }

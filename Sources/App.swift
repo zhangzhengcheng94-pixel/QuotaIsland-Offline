@@ -196,6 +196,9 @@ private class ResponsiveHost: NSHostingView<AnyView> {
       i.state = selected ? .on : .off
       menu.addItem(i)
     }
+    item(
+      monitor.more
+        ? tr("返回主面板", "Back to main panel") : tr("更多 AI · Grok 等", "More AI · Grok and others"), 29)
     item(tr("重新读取本机记录", "Refresh local records"), 20)
     item(tr("收起时隐藏所有额度", "Hide numbers when collapsed"), 24, monitor.hide)
     item(tr("常驻额度摘要", "Show summary strip"), 21, monitor.strip)
@@ -219,6 +222,7 @@ private class ResponsiveHost: NSHostingView<AnyView> {
   @objc private func selectedItem(_ sender: NSMenuItem) {
     switch sender.tag {
     case 1, 2, 5, 10, 15: monitor.interval = sender.tag
+    case 29: monitor.more.toggle()
     case 20: monitor.refresh(manual: true)
     case 21: monitor.strip.toggle()
     case 22: monitor.relative.toggle()
@@ -233,8 +237,8 @@ private class ResponsiveHost: NSHostingView<AnyView> {
       alert.messageText = tr("额度岛 · 仅限本机", "QuotaIsland Offline · Privacy")
       alert.informativeText =
         tr(
-          "应用沙盒已禁止网络连接。不启动其他 AI，不读取密码、登录令牌或剪贴板。\n\nCodex 只提取本机用量事件。Claude 读取本机用量记录。反重力与 Claude 可手填剩余量和重置时间。摘要取各行有效窗口的最低剩余，铅笔表示手填。手动值在本次退出时清除。\n\n灰色数字或小钟代表旧记录。重新读取不会向服务商请求额度。",
-          "The macOS sandbox blocks network access. QuotaIsland reads local Codex events and Claude usage. You can enter Claude and Antigravity quotas manually.\n\nThe summary shows the lowest remaining percentage. A pencil marks manual entries, cleared on quit. A clock marks older records. Refresh checks local files only."
+          "应用沙盒已禁止网络连接。不启动其他 AI，不读取密码、登录令牌或剪贴板。\n\nCodex 只提取本机用量事件。Claude 读取本机用量记录。反重力、Claude 和「更多 AI」可手填剩余量和重置时间。摘要取各行有效窗口的最低剩余，铅笔表示手填。手动值在本次退出时清除。\n\n灰色数字或小钟代表旧记录。重新读取不会向服务商请求额度。",
+          "The macOS sandbox blocks network access. QuotaIsland reads local Codex events and Claude usage. Enter Claude, Antigravity and More AI quotas manually.\n\nThe summary shows the lowest remaining percentage. A pencil marks manual entries, cleared on quit. A clock marks older records. Refresh checks local files only."
         )
       alert.addButton(withTitle: tr("知道了", "OK"))
       NSApp.activate()
@@ -247,6 +251,10 @@ private class ResponsiveHost: NSHostingView<AnyView> {
 @main struct QuotaIsland {
   @MainActor static func main() {
     guard offlineGate() == 1 else { exit(73) }
+    if CommandLine.arguments.dropFirst().first == "--verify-offline" {
+      print("PASS · app sandbox active · outbound denied · inbound denied · no quota files opened")
+      return
+    }
     let app = NSApplication.shared
     let controller = Controller()
     app.setActivationPolicy(.accessory)

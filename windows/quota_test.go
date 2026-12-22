@@ -74,3 +74,43 @@ func TestManual(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+func TestFlexibleBalances(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for s, want := range map[string]float64{"12/20": 60, " 3 ／ 4 ": 75, "0/9": 0, "20/20": 100, "98,2％": 98.2, "0.5/2.5": 20} {
+		v, ok := manual(s, "2026-03-02 13:30", -1, now)
+		if !ok || v.Left != want || !v.valid(now) || v.valid(v.Reset) {
+			t.Fatalf("%q %v", s, v)
+		}
+	}
+	for _, s := range []string{"1/0", "2/1", "1/2/3", "3%/4", "NaN", "-2/100", "1e2", "100.1", "0/0", "-0", "/", "1//2", "1/2%", "0x1"} {
+		if _, ok := manual(s, "", -1, now); ok {
+			t.Fatalf("invalid %q", s)
+		}
+	}
+	if _, ok := manual("20/80", "2025-12-30 12:00", -1, now); ok {
+		t.Fatal("past reset")
+	}
+	seen := map[int]bool{}
+	for _, more := range []bool{true, false} {
+		for i := 0; i < 8; i++ {
+			row := indexForRow(more, i)
+			if row < 0 || row >= rowCount || seen[row] {
+				t.Fatalf("bad row %d", row)
+			}
+			seen[row] = true
+		}
+	}
+	if len(seen) != 16 || moreNames[0] != "Grok" || moreNames[7] != "Qwen" {
+		t.Fatal("provider mapping")
+	}
+}
+func TestResetDoesNotRestoreStaleSample(t *testing.T) {
+	now := time.Now()
+	m := limit{At: now.Add(-2 * time.Hour), Manual: true, Reset: now.Add(-5 * time.Minute), Left: 10}
+	old := limit{At: now.Add(-15 * time.Minute), Left: 20}
+	fresh := limit{At: now.Add(-time.Minute), Left: 90}
+	if displayed(1, old, m, now).valid(now) || displayed(1, fresh, m, now) != fresh || displayed(extrasStart, fresh, m, now) != m {
+		t.Fatal("expired override handling")
+	}
+}

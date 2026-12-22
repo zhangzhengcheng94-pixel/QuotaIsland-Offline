@@ -54,6 +54,29 @@ import Foundation
     precondition(ManualEntry.parse(.claude, [("1", now.addingTimeInterval(20000)), empty]) == nil)
     precondition(ManualEntry.parse(.claude, [("0", nil), empty])?.tightest?.reset == nil)
     precondition(ManualEntry.parse(.codex, rows) == nil)
+    precondition(Source.extras.count == 8)
+    precondition(Set(Source.extras).isDisjoint(with: Set(Source.visible)))
+    precondition(Set(Source.extras.map(\.shortName)).count == 8)
+    for source in Source.extras {
+      let future = now.addingTimeInterval(60 * 86400)
+      let pair = ManualEntry.parse(source, [("12/20", future), ("70％", nil)], now: now)
+      precondition(pair?.tightest?.left == 60)
+      precondition(pair?.tightest?.reset == future && pair?.tightest?.input == "12/20")
+      precondition(pair?.pools.first?.limits.map(\.minutes) == [-1, -2])
+      precondition(ManualEntry.parse(source, [empty, ("0/80", nil)])?.tightest?.left == 0)
+      precondition(ManualEntry.parse(source, [empty, ("100%", now)]) == nil)
+      precondition(ManualEntry.parse(source, [empty, empty]) == nil)
+    }
+    for s in [
+      "2/1", "1/0", "0/0", "1/2%", "1/2/3", "-1", "101%", "1e2", "NaN", "Inf", "/20", "", "1,0.2",
+    ] {
+      precondition(ManualEntry.percentage(s) == nil)
+    }
+    precondition(ManualEntry.percentage(" 3 ／ 4 ") == 75)
+    precondition(ManualEntry.percentage("12,5％") == 12.5)
+    precondition(ManualEntry.percentage("0.5/2.5") == 20)
+    print(
+      "PASS · eight extra providers, independent slots, ratios, expired dates and invalid input")
     let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
       .appendingPathComponent("build/" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

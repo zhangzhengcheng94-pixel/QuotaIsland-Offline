@@ -7,7 +7,7 @@ struct ServiceLine: View {
   var reading: Reading? { state.reading }
   var ag: Bool { src.isAG }
   var pools: [Pool] { reading?.pools ?? [] }
-  var height: CGFloat { ag ? 84 : 58 }
+  var height: CGFloat { ag ? 84 : src.extra ? 50 : 58 }
   var stamp: String {
     reading.map {
       Calendar.current.isDateInToday($0.time)
@@ -24,7 +24,10 @@ struct ServiceLine: View {
       for pool in r.pools {
         for b in pool.limits where !b.expired {
           msg +=
-            "\n" + pool.title + (b.minutes == 300 ? " 5h" : " 7d") + tr(" · 剩余 ", " · Left ")
+            "\n"
+            + (src.extra
+              ? src.label + (b.minutes == -1 ? " A" : " B")
+              : pool.title + (b.minutes == 300 ? " 5h" : " 7d")) + tr(" · 剩余 ", " · Left ")
             + Limit.percent(b.left)
           msg +=
             " · "
@@ -34,14 +37,14 @@ struct ServiceLine: View {
       }
     }
     if !state.status.isEmpty { msg += "\n" + state.status }
-    if ag || src == .claude {
+    if src.editable {
       msg += tr("\n点击输入剩余百分比，仅本次运行有效", "\nClick to enter remaining quota for this session")
     }
     return msg
   }
   @ViewBuilder func columns(_ pool: Pool) -> some View {
-    let short = pool.limits.first { $0.minutes == 300 }
-    let long = pool.limits.first { $0.minutes == 10080 }
+    let short = pool.limits.first { $0.minutes == ManualEntry.slots(src)[0] }
+    let long = pool.limits.first { $0.minutes == ManualEntry.slots(src)[1] }
     HStack(spacing: 18) {
       Meter(
         item: short, used: model.used, relative: model.relative, stale: state.stale,
@@ -53,6 +56,7 @@ struct ServiceLine: View {
   }
   var detail: String {
     if src == .gemini { return model.geminiActive ? "Ultra" : tr("未匹配", "Not matched") }
+    if src.extra && reading == nil { return tr("手动记录", "Manual entry") }
     if state.busy { return tr("读取中…", "Checking…") }
     if state.stale && reading?.hasLimits == true {
       return (reading?.info == "手动" ? tr("手填 · ", "Manual · ") : tr("上次 ", "Last ")) + stamp
@@ -64,9 +68,10 @@ struct ServiceLine: View {
   }
   @ViewBuilder var fallback: some View {
     HStack(spacing: 5) {
-      Text(state.status).lineLimit(2).font(.system(size: 12, weight: .regular)).foregroundColor(
-        state.problem.isEmpty ? .dim : .amberLight)
-      if (ag || src == .claude) && !state.busy {
+      Text(src.extra ? tr("点击填写剩余百分比或剩余量/总量", "Enter remaining % or left/total") : state.status)
+        .lineLimit(2).font(.system(size: 12, weight: .regular)).foregroundColor(
+          state.problem.isEmpty ? .dim : .amberLight)
+      if src.editable && !state.busy {
         Image(systemName: "pencil").font(.system(size: 10, weight: .medium)).foregroundColor(.muted)
       }
     }.frame(width: 304, alignment: .leading)
@@ -76,7 +81,8 @@ struct ServiceLine: View {
       HStack(spacing: 11) {
         Mark(source: src, size: 23).frame(width: 27)
         VStack(alignment: .leading, spacing: 3) {
-          Text(src.label).font(.system(size: 15, weight: .semibold))
+          Text(src.label).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            .minimumScaleFactor(0.86)
           Text(detail).font(.system(size: 11).monospacedDigit()).foregroundColor(
             state.stale ? .amberLight : .dim)
         }
@@ -156,7 +162,11 @@ struct TitleRow: View {
         }
       }.padding(2).background(Capsule().fill(Color.white.opacity(0.06))).frame(
         width: 190, alignment: .leading)
-      ForEach([tr("5 小时", "5 hours"), tr("每周", "Weekly")], id: \.self) { s in
+      ForEach(
+        model.more
+          ? [tr("额度 A", "Quota A"), tr("额度 B", "Quota B")]
+          : [tr("5 小时", "5 hours"), tr("每周", "Weekly")], id: \.self
+      ) { s in
         HStack(alignment: .firstTextBaseline) {
           Text(s).font(.system(size: 13, weight: .medium)).foregroundColor(.white)
           Spacer()
