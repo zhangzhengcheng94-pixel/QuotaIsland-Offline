@@ -45,6 +45,18 @@ import Foundation
     let noData: Dict = ["t": t + 100, "u": Dict()]
     precondition(Parser.history(["samples": [c]])?.tightest?.left == 88)
     precondition(Parser.history(["samples": [c, noData]]) == nil)
+    let lateMarker = valid.replacingOccurrences(
+      of: "{", with: "{\"padding\":\"" + String(repeating: "x", count: 650) + "\",", range: valid.startIndex..<valid.index(after: valid.startIndex))
+    precondition(parse(lateMarker)?.tightest?.left == 62)
+    precondition(parse(String(repeating: " ", count: 16384) + valid) == nil)
+    let tied: Dict = ["t": t, "u": ["sd": 77]]
+    let mixed: [Any] = ["bad", c, tied]
+    precondition(Parser.history(["samples": mixed])?.tightest?.left == 23)
+    precondition(Parser.history(["samples": [c, ["t": t, "u": Dict()]]]) == nil)
+    precondition(ManualEntry.percentage("１２／２０") == 60)
+    precondition(ManualEntry.percentage("９９．５％") == 99.5)
+    precondition(ManualEntry.percentage("０，５％") == 0.5)
+    print("PASS · late event markers, tied samples and full-width numbers")
     let empty: (String, Date?) = ("", nil)
     let rows: [(String, Date?)] = [
       ("90%", nil), empty, empty, ("7,5", now.addingTimeInterval(86000)),

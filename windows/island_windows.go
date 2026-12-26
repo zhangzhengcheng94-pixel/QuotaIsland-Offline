@@ -391,6 +391,9 @@ func editor(id int) {
 }
 func text(h uintptr) string {
 	var b [80]uint16
+	if u("GetWindowTextLengthW", h) >= uintptr(len(b)) {
+		return "!"
+	} // reject, never parse a truncated value
 	u("GetWindowTextW", h, uintptr(unsafe.Pointer(&b[0])), 80)
 	return syscall.UTF16ToString(b[:])
 }

@@ -44,7 +44,20 @@ func displayed(row int, local, manual limit, now time.Time) limit {
 	return manual
 }
 func percentage(value string) (float64, bool) {
-	text := strings.NewReplacer("％", "%", "／", "/", ",", ".").Replace(strings.TrimSpace(value))
+	text := strings.Map(func(r rune) rune {
+		if r >= '０' && r <= '９' {
+			return r - '０' + '0'
+		}
+		switch r {
+		case '％':
+			return '%'
+		case '／':
+			return '/'
+		case '．', '，', ',':
+			return '.'
+		}
+		return r
+	}, strings.TrimSpace(value))
 	if len(text) > 40 {
 		return 0, false
 	}
@@ -73,7 +86,14 @@ func percentage(value string) (float64, bool) {
 var windows = [2]time.Duration{5 * time.Hour, 7 * 24 * time.Hour}
 
 func (l limit) valid(now time.Time) bool {
-	return !l.At.IsZero() && (l.Reset.IsZero() || now.Before(l.Reset))
+	if l.At.IsZero() {
+		return false
+	}
+	if !l.Reset.IsZero() {
+		return now.Before(l.Reset)
+	}
+	// Only automatic Claude readings without a reset have a one-hour lifetime.
+	return l.Manual || now.Sub(l.At) < time.Hour
 }
 func percent(n float64) string {
 	if n > 0 && n < 0.1 {
@@ -151,26 +171,36 @@ func codex(data []byte, now time.Time) (best pair, stamp time.Time) {
 	return
 }
 func claude(data []byte, now time.Time) (p pair) {
-	type sample struct {
-		T int64
-		U struct{ Fh, Sd *float64 }
-	}
-	var history struct{ Samples []sample }
+	var history struct{ Samples []json.RawMessage }
 	if json.Unmarshal(data, &history) != nil {
 		return
 	}
-	var last sample
-	for _, s := range history.Samples {
-		if instant(s.T).After(instant(last.T)) || s.T == last.T {
-			last = s
+	var at time.Time
+	var usage json.RawMessage
+	for _, raw := range history.Samples {
+		var s struct {
+			T int64
+			U json.RawMessage
 		}
+		if json.Unmarshal(raw, &s) != nil {
+			continue
+		}
+		t := instant(s.T)
+		if t.Unix() < 1000000000 || t.Unix() > 4000000000 || t.Before(at) {
+			continue
+		}
+		at, usage = t, s.U
 	}
-	at := instant(last.T)
-	if now.Sub(at) >= time.Hour || at.After(now.Add(90*time.Second)) {
+	if at.IsZero() || now.Sub(at) >= time.Hour || !at.Before(now.Add(90*time.Second)) {
 		return
 	}
-	for i, n := range []*float64{last.U.Fh, last.U.Sd} {
-		if n != nil && *n >= 0 && *n <= 100 {
+	var slots struct{ Fh, Sd json.RawMessage }
+	if json.Unmarshal(usage, &slots) != nil {
+		return
+	}
+	for i, v := range []json.RawMessage{slots.Fh, slots.Sd} {
+		var n *float64
+		if json.Unmarshal(v, &n) == nil && n != nil && *n >= 0 && *n <= 100 {
 			p[i] = limit{Left: 100 - *n, At: at}
 		}
 	}

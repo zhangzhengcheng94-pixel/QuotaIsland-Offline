@@ -82,8 +82,8 @@ enum LocalCodex {
     return d
   }()
   static func decode(_ line: Data.SubSequence) -> Reading? {
-    guard line.count < 16384, line.prefix(512).range(of: marker) != nil,
-      line.prefix(512).range(of: eventMarker) != nil,
+    guard line.count <= 16384, line.range(of: marker) != nil,
+      line.range(of: eventMarker) != nil,
       let record = (try? JSONSerialization.jsonObject(with: Data(line))) as? Dict,
       record["type"] as? String == "event_msg", let p = record["payload"] as? Dict,
       p["type"] as? String == "token_count",
@@ -109,7 +109,7 @@ enum LocalCodex {
   }
   static func newest(_ data: Data) -> Reading? {
     var best: Reading?
-    for line in data.split(separator: 10) where line.count < 16384 {
+    for line in data.split(separator: 10) where line.count <= 16384 {
       if let r = decode(line), r.time >= (best?.time ?? .distantPast) { best = r }
     }
     return best

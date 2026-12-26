@@ -88,8 +88,9 @@ enum Parser {
   }
 
   static func history(_ obj: Dict) -> Reading? {
-    guard let samples = obj["samples"] as? [Dict],
-      let s = samples.max(by: {
+    guard let samples = obj["samples"] as? [Any],
+      // For tied timestamps, the final sample is authoritative, even if empty.
+      let s = samples.reversed().compactMap({ $0 as? Dict }).max(by: {
         (instant($0["t"]) ?? .distantPast) < (instant($1["t"]) ?? .distantPast)
       }),
       let time = instant(s["t"]), let d = s["u"] as? Dict
@@ -112,7 +113,8 @@ enum ManualEntry {
   // Negative keys identify independent slots, never an assumed provider period.
   static func slots(_ source: Source) -> [Int] { source.extra ? [-1, -2] : [300, 10080] }
   static func percentage(_ raw: String) -> Double? {
-    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    var text = raw.folding(options: .widthInsensitive, locale: nil)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: "％", with: "%").replacingOccurrences(of: "／", with: "/")
       .replacingOccurrences(of: ",", with: ".")
     guard text.count <= 40 else { return nil }

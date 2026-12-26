@@ -114,3 +114,24 @@ func TestResetDoesNotRestoreStaleSample(t *testing.T) {
 		t.Fatal("expired override handling")
 	}
 }
+
+func TestSampleExpiryAndTies(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	raw := fmt.Sprintf(`{"samples":["bad",{"t":%d,"u":{"fh":15}},{"t":%d,"u":{"sd":81,"fh":false}}]}`, now.UnixMilli(), now.Unix())
+	got := claude([]byte(raw), now)
+	if got[0].valid(now) || got[1].Left != 19 || !got[1].valid(now.Add(time.Hour-time.Second)) || got[1].valid(now.Add(time.Hour)) {
+		t.Fatal(got)
+	}
+	blank := fmt.Sprintf(`{"samples":[{"t":%d,"u":{"fh":37}},{"t":%d,"u":{}}]}`, now.UnixMilli(), now.Unix())
+	if claude([]byte(blank), now) != (pair{}) {
+		t.Fatal("stale reading after empty sample")
+	}
+	if v, ok := manual("１２／２０", "", -1, now); !ok || v.Left != 60 || !v.valid(now.Add(2*time.Hour)) {
+		t.Fatal(v)
+	}
+	for s, n := range map[string]float64{"９９．５％": 99.5, "０，５％": 0.5} {
+		if got, ok := percentage(s); !ok || got != n {
+			t.Fatal(s, got)
+		}
+	}
+}

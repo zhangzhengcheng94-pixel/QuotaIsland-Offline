@@ -4,13 +4,17 @@
 
 **离线 AI 额度灵动岛** · 自动读取可用的 Codex 和 Claude 本机记录，反重力主程序和两个分身可分别手填，新增 Grok、ChatGPT 等八项离线记录。支持中英文切换。
 
-| Platform · 系统 | Download · 下载 v1.5.0 |
-|---|---|
-| Windows 10/11 · Intel & AMD | [Windows x64 · Preview](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.0/QuotaIsland-Offline-1.5.0-Windows-x64.zip) |
-| Windows on Arm | [Windows ARM64 · Preview](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.0/QuotaIsland-Offline-1.5.0-Windows-arm64.zip) |
-| macOS 14+ · Apple Silicon | [Mac ARM64](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.0/QuotaIsland-Offline-1.5.0-macOS-arm64.zip) |
+**1.5.1** · Both platforms accept full-width input such as `１２／２０`. When Claude timestamps tie, the last sample wins. Empty recent samples stay unknown. Windows also checks age between refreshes. The Mac parser handles longer Codex metadata before the event type.
 
-Windows builds are unsigned and cross-compiled. Real Windows desktop validation is pending. [Windows guide · Windows 使用说明](windows/README.md) · [Checksums](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.0/SHA256SUMS.txt) · [反馈 / Feedback](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/issues/new/choose)
+**1.5.1** · 两端支持全角数字和标点。Claude 时间戳相同取最后一条，最新记录为空时显示未知。Windows 在两次刷新之间也会判断记录是否过期。Mac 能识别前面带较长元数据的 Codex 用量事件。
+
+| Platform · 系统 | Download · 下载 v1.5.1 |
+|---|---|
+| Windows 10/11 · Intel & AMD | [Windows x64 · Preview](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.1/QuotaIsland-Offline-1.5.1-Windows-x64.zip) |
+| Windows on Arm | [Windows ARM64 · Preview](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.1/QuotaIsland-Offline-1.5.1-Windows-arm64.zip) |
+| macOS 14+ · Apple Silicon | [Mac ARM64](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.1/QuotaIsland-Offline-1.5.1-macOS-arm64.zip) |
+
+Windows builds are unsigned and cross-compiled. Real Windows desktop validation is pending. [Windows guide · Windows 使用说明](windows/README.md) · [Checksums](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/releases/download/v1.5.1/SHA256SUMS.txt) · [反馈 / Feedback](https://github.com/zhangzhengcheng94-pixel/QuotaIsland-Offline/issues/new/choose)
 
 <img src="docs/demo.gif" width="640" alt="MacBook notch expanding into the offline quota dashboard, counting down and collapsing">
 
